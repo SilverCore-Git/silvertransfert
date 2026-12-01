@@ -25,7 +25,7 @@ RUN origin=$(bun -e 'console.log(new URL(process.env.VITE_API_URL).origin)') && 
 # Version en tête des logs : nginx lance /docker-entrypoint.d/*.sh au démarrage
 RUN printf '#!/bin/sh\necho "SilverTransfert front v%s (%.7s)"\n' "$(bun -e 'console.log(require("./package.json").version)')" "$GIT_SHA" > 00-version.sh
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:alpine
 COPY --from=build /app/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY --from=build --chmod=755 /app/00-version.sh /docker-entrypoint.d/00-version.sh
