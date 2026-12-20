@@ -80,7 +80,7 @@
     "newTransfer": "Nouveau transfert"
   },
   "dropZone": {
-    "emptyLabel": "Glissez vos fichiers ici",
+    "emptyLabel": "Glissez vos fichiers ou dossiers ici",
     "emptySub": "ou cliquez pour parcourir",
     "fileList": {
       "remove": "Supprimer",

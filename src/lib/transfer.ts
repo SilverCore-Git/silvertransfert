@@ -8,10 +8,11 @@ import {
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 const BASE = `${API_URL}/v2/transfers`;
-// Plusieurs envois en vol : un chunk lent (réseau instable, connexion
-// lointaine) ne bloque pas les autres. 6 = limite de connexions HTTP/1.1
-// par hôte dans les navigateurs.
-const PARALLEL_UPLOADS = 6;
+// Plusieurs envois en vol : chaque chunk passe par Cloudflare puis le proxy,
+// qui le reçoivent en entier avant de le transmettre (~1 s par chunk, quel que
+// soit le débit) : le débit croît avec le nombre de chunks en vol. HTTP/2
+// multiplexe ; en HTTP/1.1 le navigateur met simplement l'excédent en file.
+const PARALLEL_UPLOADS = 12;
 const RETRIES = 3;
 
 async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
@@ -27,13 +28,19 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+// Chemin dans le zip : celui du dossier d'origine s'il y en a un (sélecteur de
+// dossier ou dossier glissé), sinon le nom seul.
+export const entryName = (file: File) => file.webkitRelativePath || file.name;
+// Un dossier est zippé même s'il ne contient qu'un fichier, pour garder son arborescence.
+const needsZip = (files: File[]) => files.length > 1 || files.some(f => f.webkitRelativePath);
+
 // Noms uniques dans le zip : deux fichiers homonymes ne s'écrasent pas.
 function zipEntries(files: File[]) {
   const used = new Set<string>();
   return files.map(file => {
-    let name = file.name;
+    let name = entryName(file);
     const dot = name.lastIndexOf('.');
-    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    const [base, ext] = dot > name.lastIndexOf('/') + 1 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
     for (let i = 1; used.has(name); i++) name = `${base} (${i})${ext}`;
     used.add(name);
     return { input: file, name };
@@ -41,7 +48,7 @@ function zipEntries(files: File[]) {
 }
 
 export function plainSize(files: File[]): number {
-  return files.length > 1 ? Number(predictLength(zipEntries(files))) : (files[0]?.size ?? 0);
+  return needsZip(files) ? Number(predictLength(zipEntries(files))) : (files[0]?.size ?? 0);
 }
 
 export interface UploadOptions {
@@ -66,7 +73,7 @@ export async function uploadTransfer(files: File[], { password, onProgress, sign
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) throw new Error('Identifiant de transfert invalide');
   const headers = { Authorization: `Bearer ${data.uploadToken}` };
 
-  const isZip = files.length > 1;
+  const isZip = needsZip(files);
   const entries = zipEntries(files);
   const total = plainSize(files);
   const stream = isZip ? downloadZip(entries).body! : files[0]!.stream();
