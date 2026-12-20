@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { formatSize, getFileIcon } from '../../../../utils/file';
 
 interface FileItem {
@@ -10,9 +11,33 @@ interface FileItem {
   preview?: string;
 }
 
-defineProps<{
+const props = defineProps<{
   files: FileItem[];
 }>();
+
+// Un dossier s'affiche sur une seule ligne (nom, taille totale), pas fichier par fichier.
+const rows = computed(() => {
+  const out: { key: string; name: string; size: number; type: string; preview?: string; ids: string[]; count?: number }[] = [];
+  const folders = new Map<string, (typeof out)[number]>();
+  for (const f of props.files) {
+    const slash = f.name.indexOf('/');
+    if (slash < 0) {
+      out.push({ key: f.id, name: f.name, size: f.size, type: f.type, preview: f.preview, ids: [f.id] });
+      continue;
+    }
+    const dir = f.name.slice(0, slash);
+    let row = folders.get(dir);
+    if (!row) {
+      row = { key: 'dir:' + dir, name: dir, size: 0, type: '', ids: [], count: 0 };
+      folders.set(dir, row);
+      out.push(row);
+    }
+    row.size += f.size;
+    row.ids.push(f.id);
+    row.count!++;
+  }
+  return out;
+});
 
 const emit = defineEmits(['remove', 'add', 'add-folder']);
 </script>
@@ -20,14 +45,14 @@ const emit = defineEmits(['remove', 'add', 'add-folder']);
 <template>
   <div class="ring-files" @click.stop>
     <TransitionGroup name="list">
-      <div v-for="f in files" :key="f.id" class="frow">
+      <div v-for="f in rows" :key="f.key" class="frow">
         <div class="fthumb">
           <img v-if="f.preview" :src="f.preview" alt="" />
-          <i v-else aria-hidden="true" :class="'bi ' + getFileIcon(f.type)"></i>
+          <i v-else aria-hidden="true" :class="'bi ' + (f.count ? 'bi-folder-fill' : getFileIcon(f.type))"></i>
         </div>
-        <span class="fname" :title="f.name">{{ f.name }}</span>
+        <span class="fname" :title="f.name">{{ f.name }}<span v-if="f.count" class="fcount"> · {{ f.count }} fichier{{ f.count > 1 ? 's' : '' }}</span></span>
         <span class="fsize">{{ formatSize(f.size) }}</span>
-        <button class="fdelete" @click.stop="emit('remove', f.id)" :aria-label="`Retirer ${f.name}`">
+        <button class="fdelete" @click.stop="emit('remove', f.ids)" :aria-label="`Retirer ${f.name}`">
           <i aria-hidden="true" class="bi bi-x"></i>
         </button>
       </div>
@@ -86,6 +111,11 @@ const emit = defineEmits(['remove', 'add', 'add-folder']);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.fcount {
+  color: var(--color-text-secondary);
+  font-weight: 400;
 }
 
 .fsize {
