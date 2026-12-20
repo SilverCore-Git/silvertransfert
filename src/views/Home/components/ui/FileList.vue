@@ -14,7 +14,7 @@ defineProps<{
   files: FileItem[];
 }>();
 
-const emit = defineEmits(['remove', 'add']);
+const emit = defineEmits(['remove', 'add', 'add-folder']);
 </script>
 
 <template>
@@ -33,9 +33,14 @@ const emit = defineEmits(['remove', 'add']);
       </div>
     </TransitionGroup>
     
-    <button class="add-more" @click.stop="emit('add')">
-      <i aria-hidden="true" class="bi bi-plus"></i> Ajouter
-    </button>
+    <div class="add-row">
+      <button class="add-more" @click.stop="emit('add')">
+        <i aria-hidden="true" class="bi bi-plus"></i> Ajouter
+      </button>
+      <button class="add-more" @click.stop="emit('add-folder')">
+        <i aria-hidden="true" class="bi bi-folder-plus"></i> Dossier
+      </button>
+    </div>
   </div>
 </template>
 
@@ -161,6 +166,15 @@ const emit = defineEmits(['remove', 'add']);
     color: var(--color-text);
     background: rgba(255, 0, 0, 0.5);
   }
+}
+
+.add-row {
+  display: flex;
+  gap: 0.28rem;
+}
+
+.add-row .add-more {
+  flex: 1;
 }
 
 .add-more {

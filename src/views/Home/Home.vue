@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
-import { formatSize } from '../../utils/file';
-import { uploadTransfer } from '../../lib/transfer';
+import { formatSize, filesFromEntry } from '../../utils/file';
+import { uploadTransfer, entryName } from '../../lib/transfer';
 import home_json from "../../config/home.json";
 
 // Components
@@ -33,6 +33,7 @@ const copied = ref(false);
 const copyFailed = ref(false);
 const uploadError = ref('');
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const folderInputRef = ref<HTMLInputElement | null>(null);
 // Mot de passe optionnel, en plus de la clé contenue dans le lien
 const protect = ref(false);
 const userPassword = ref('');
@@ -100,14 +101,15 @@ function formatTime(seconds: number): string {
 }
 
 // Logic
-function addFiles(list: FileList | null) {
-  if (!list) return;
+function addFiles(list: ArrayLike<File>) {
   for (const f of Array.from(list)) {
-    if (files.value.some(x => x.name === f.name && x.size === f.size)) continue;
+    // Chemin complet pour un fichier de dossier : deux "README.md" de sous-dossiers différents coexistent
+    const name = entryName(f);
+    if (files.value.some(x => x.name === name && x.size === f.size)) continue;
     const item: FileItem = {
       id: Math.random().toString(36).slice(2),
       file: f,
-      name: f.name,
+      name,
       size: f.size,
       type: f.type
     };
@@ -142,10 +144,14 @@ function onDragLeave() {
   isDragging.value = false;
 }
 
-function onDrop(e: DragEvent) {
+async function onDrop(e: DragEvent) {
   isDragging.value = false;
-  const list = e.dataTransfer?.files ?? null;
-  if (!list?.length) return;
+  if (isUploading.value) return;
+  // Entries must be read synchronously: the DataTransfer is emptied once the handler yields.
+  // A folder only appears through its entry (in dataTransfer.files it is an unreadable item).
+  const entries = Array.from(e.dataTransfer?.items ?? []).map(i => i.webkitGetAsEntry?.()).filter(x => x != null);
+  const list = entries.length ? (await Promise.all(entries.map(filesFromEntry))).flat() : Array.from(e.dataTransfer?.files ?? []);
+  if (!list.length) return;
   // Move to the centre and grow with the new files in the same animation
   enterFocus(() => addFiles(list));
 }
@@ -156,9 +162,7 @@ function onInput(e: Event) {
   const list = input.files ? Array.from(input.files) : [];
   input.value = '';
   if (!list.length) return onPickerCancel();
-  const dt = new DataTransfer();
-  list.forEach(f => dt.items.add(f));
-  animateLayout(() => addFiles(dt.files));
+  animateLayout(() => addFiles(list));
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -270,10 +274,13 @@ async function exitFocus(change?: () => void) {
   await animateLayout(change ?? (() => {}), false);
 }
 
-function openPicker() {
+// A browser dialog offers either files or a folder, never both: two inputs, two buttons.
+function openPicker(folder = false) {
+  // A click in the progress ring bubbles up to the drop zone: no picker during an upload
+  if (isUploading.value) return;
   // Open the dialog right away, inside the click's user activation (Safari is strict about
   // it); the panel glides to the centre behind it.
-  fileInputRef.value?.click();
+  (folder ? folderInputRef : fileInputRef).value?.click();
   if (focusMode.value) return;
   enterFocus();
   watchPickerClose();
@@ -396,6 +403,7 @@ function reset() {
         <div ref="panelRef" class="tool-panel">
           <!-- Lives outside the v-if/v-else below so "Nouveau transfert" can open it from the result screen -->
           <input ref="fileInputRef" type="file" multiple class="hidden" @change="onInput" @cancel="onPickerCancel" />
+          <input ref="folderInputRef" type="file" webkitdirectory multiple class="hidden" @change="onInput" @cancel="onPickerCancel" />
             <TransferResult
               v-if="done"
               :files-count="files.length"
@@ -415,18 +423,24 @@ function reset() {
                 @dragover="onDragOver"
                 @dragleave="onDragLeave"
                 @drop="onDrop"
-                @open-picker="openPicker"
+                @open-picker="openPicker()"
               >
                 <FileList
                   :files="files"
                   @remove="removeFile"
-                  @add="openPicker"
+                  @add="openPicker()"
+                  @add-folder="openPicker(true)"
                 />
 
                 <template #uploading>
                   <UploadProgress :upload-pct="uploadPct" :estimated-time="estimatedTimeRemaining" :upload-speed="uploadSpeed" @cancel="cancelUpload" />
                 </template>
               </DropZone>
+
+              <!-- Outside the drop zone: a button inside its role="button" would be a nested control -->
+              <button v-if="!files.length && !isUploading" type="button" class="folder-pick" @click="openPicker(true)">
+                <i class="bi bi-folder-plus" aria-hidden="true"></i> Choisir un dossier
+              </button>
 
                 <div v-if="files.length > 0 && !isUploading" class="file-actions">
                   <div class="protect-field">
@@ -736,6 +750,25 @@ html {
 
 .tool-facts i {
   color: var(--color-primary);
+}
+
+.folder-pick {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  margin-top: -0.5rem;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-lg);
+}
+
+@media (hover: hover) {
+  .folder-pick:hover {
+    color: var(--color-primary);
+  }
 }
 
 .file-actions {
