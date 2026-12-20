@@ -129,10 +129,10 @@ function addFiles(list: ArrayLike<File>) {
   }
 }
 
-function removeFile(id: string) {
-  const change = () => { files.value = files.value.filter(f => f.id !== id); };
+function removeFile(ids: string[]) {
+  const change = () => { files.value = files.value.filter(f => !ids.includes(f.id)); };
   // Removing the last file also leaves the centred mode: one single animation for both
-  if (files.value.length === 1) exitFocus(change);
+  if (files.value.length === ids.length) exitFocus(change);
   else animateLayout(change);
 }
 
