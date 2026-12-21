@@ -7,6 +7,7 @@ const props = defineProps<{
   uploadPct: number;
   estimatedTime?: string | null;
   uploadSpeed?: number | null;
+  cancelling?: boolean;
 }>();
 
 const emit = defineEmits<{ cancel: [] }>();
@@ -52,7 +53,10 @@ const formattedSpeed = computed(() => {
       </span>
     </div>
     <span class="upload-lbl" aria-live="polite">
-      <template v-if="!isFinalizing">
+      <template v-if="cancelling">
+        {{ home_json.uploadProgress?.cancelling || 'Annulation…' }}
+      </template>
+      <template v-else-if="!isFinalizing">
         {{ home_json.uploadProgress?.uploading || 'Envoi en cours' }}<span v-if="uploadPct >= 100">.</span><span v-else>…</span>
       </template>
       <template v-else>
@@ -60,16 +64,22 @@ const formattedSpeed = computed(() => {
       </template>
     </span>
     <!-- Temps restant et débit sur une seule ligne -->
-    <p v-if="!isFinalizing && (estimatedTime || formattedSpeed)" class="upload-meta">
+    <p v-if="!isFinalizing && !cancelling && (estimatedTime || formattedSpeed)" class="upload-meta">
       <span v-if="estimatedTime">{{ getConfigValue('home.uploadProgress.timeRemaining', { time: estimatedTime }) }}</span>
       <span v-if="estimatedTime && formattedSpeed" class="meta-sep" aria-hidden="true">·</span>
       <span v-if="formattedSpeed">{{ formattedSpeed }}</span>
     </p>
     <span v-else-if="isFinalizing" class="finalizing-lbl">{{ home_json.uploadProgress?.preparingLink || 'Préparation du lien…' }}</span>
     <!-- .stop : le clic ne doit pas atteindre la zone de dépôt (sélecteur de fichiers) -->
-    <button v-if="!isFinalizing" type="button" class="cancel-btn" @click.stop="emit('cancel')">
-      <i aria-hidden="true" class="bi bi-x-lg"></i>
-      {{ home_json.uploadProgress?.cancel || 'Annuler' }}
+    <button v-if="!isFinalizing" type="button" class="cancel-btn" :disabled="cancelling" @click.stop="emit('cancel')">
+      <template v-if="cancelling">
+        <span class="spinner-small" aria-hidden="true"></span>
+        {{ home_json.uploadProgress?.cancelling || 'Annulation…' }}
+      </template>
+      <template v-else>
+        <i aria-hidden="true" class="bi bi-x-lg"></i>
+        {{ home_json.uploadProgress?.cancel || 'Annuler' }}
+      </template>
     </button>
   </div>
 </template>
@@ -219,8 +229,27 @@ const formattedSpeed = computed(() => {
   outline-offset: 2px;
 }
 
+/* Annulation en cours : le serveur supprime les chunks déjà reçus */
+.cancel-btn:disabled {
+  cursor: progress;
+}
+
+.spinner-small {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid color-mix(in srgb, var(--color-text-secondary) 30%, transparent);
+  border-top-color: var(--color-text-secondary);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
 @media (hover: hover) {
-  .cancel-btn:hover {
+  .cancel-btn:not(:disabled):hover {
     color: var(--color-text);
     background: var(--color-surface);
   }

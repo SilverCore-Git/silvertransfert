@@ -93,6 +93,7 @@
     "preparingLink": "Préparation du lien…",
     "timeRemaining": "{{time}} restants",
     "speed": "{{speed}}",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "cancelling": "Annulation…"
   }
 }

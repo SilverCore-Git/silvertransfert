@@ -56,17 +56,30 @@ test("withRetry retries network errors and 5xx, not 4xx", async () => {
   expect(RETRY_DELAYS_MS.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(5000);
 
   const flaky = failing(network, RETRY_DELAYS_MS.length);
-  expect(await withRetry(flaky.fn, noWait)).toBe("ok");
+  expect(await withRetry(flaky.fn, undefined, noWait)).toBe("ok");
   expect(flaky.calls()).toBe(RETRY_DELAYS_MS.length + 1);
 
   const dead = failing(network, Infinity);
-  await expect(withRetry(dead.fn, noWait)).rejects.toThrow("Network Error");
+  await expect(withRetry(dead.fn, undefined, noWait)).rejects.toThrow("Network Error");
   expect(dead.calls()).toBe(RETRY_DELAYS_MS.length + 1);
 
   const server = failing(status(502), 1);
-  expect(await withRetry(server.fn, noWait)).toBe("ok");
+  expect(await withRetry(server.fn, undefined, noWait)).toBe("ok");
 
   const refused = failing(status(403), Infinity);
-  await expect(withRetry(refused.fn, noWait)).rejects.toThrow();
+  await expect(withRetry(refused.fn, undefined, noWait)).rejects.toThrow();
   expect(refused.calls()).toBe(1);
+});
+
+// Annuler pendant l'attente entre deux tentatives ne doit pas attendre la fin du délai.
+test("withRetry stops waiting as soon as the upload is cancelled", async () => {
+  const { withRetry } = await import("../src/lib/transfer");
+  const { AxiosError, CanceledError } = await import("axios");
+  const ctrl = new AbortController();
+  // Comme axios : erreur réseau, puis annulation immédiate une fois le signal coupé
+  const fn = async () => { throw ctrl.signal.aborted ? new CanceledError() : new AxiosError("Network Error", AxiosError.ERR_NETWORK); };
+  const start = Date.now();
+  setTimeout(() => ctrl.abort(), 20);
+  await expect(withRetry(fn, ctrl.signal, [10_000])).rejects.toBeInstanceOf(CanceledError);
+  expect(Date.now() - start).toBeLessThan(1000);
 });
