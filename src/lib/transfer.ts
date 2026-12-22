@@ -13,17 +13,24 @@ const BASE = `${API_URL}/v2/transfers`;
 // soit le débit) : le débit croît avec le nombre de chunks en vol. HTTP/2
 // multiplexe ; en HTTP/1.1 le navigateur met simplement l'excédent en file.
 const PARALLEL_UPLOADS = 12;
-const RETRIES = 3;
+// Attente avant chaque nouvelle tentative (5 essais en tout). Les coupures de
+// streams arrivent en rafale (~5 s observées en prod) : il faut tenir plus
+// longtemps qu'elles, sinon un seul chunk fait annuler tout le transfert.
+export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
 
-async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
+export async function withRetry<T>(fn: () => Promise<T>, signal?: AbortSignal, delays = RETRY_DELAYS_MS): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
     try {
       return await fn();
     } catch (err) {
       const status = axios.isAxiosError(err) ? err.response?.status : undefined;
       // 4xx = requête refusée, inutile de réessayer ; annulation = on s'arrête
-      if (attempt >= RETRIES || axios.isCancel(err) || (status && status >= 400 && status < 500)) throw err;
-      await new Promise(r => setTimeout(r, 1000 * attempt));
+      if (attempt >= delays.length || axios.isCancel(err) || (status && status >= 400 && status < 500)) throw err;
+      // L'annulation interrompt l'attente : la tentative suivante échoue aussitôt.
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, delays[attempt]);
+        signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
     }
   }
 }
@@ -105,7 +112,7 @@ export async function uploadTransfer(files: File[], { password, onProgress, sign
         // Repart de 0 à chaque nouvelle tentative ; plafonné à la taille en
         // clair (le chunk chiffré a 16 octets de plus).
         onUploadProgress: e => { partial.set(n, Math.min(e.loaded, chunk.length)); report(); },
-      }))
+      }), signal)
         .then(() => { sent += chunk.length; })
         .catch(err => { failure ??= err; })
         .finally(() => { partial.delete(n); inflight.delete(job); report(); });

@@ -43,6 +43,8 @@ const uploadStartTime = ref(0);
 const uploadSpeed = ref(0);
 // Annulation de l'envoi en cours (bouton "Annuler")
 let uploadAbort: AbortController | null = null;
+// Annulation demandée, en attente de la fin des envois et de la suppression côté serveur
+const cancelling = ref(false);
 
 // Fermer ou recharger la page pendant un envoi le perd : le navigateur demande confirmation
 function confirmLeave(e: BeforeUnloadEvent) {
@@ -346,11 +348,14 @@ async function transfer() {
     });
   } finally {
     uploadAbort = null;
+    cancelling.value = false;
   }
 }
 
 function cancelUpload() {
-  uploadAbort?.abort();
+  if (!uploadAbort) return;
+  cancelling.value = true;
+  uploadAbort.abort();
 }
 
 async function copyLink() {
@@ -433,7 +438,7 @@ function reset() {
                 />
 
                 <template #uploading>
-                  <UploadProgress :upload-pct="uploadPct" :estimated-time="estimatedTimeRemaining" :upload-speed="uploadSpeed" @cancel="cancelUpload" />
+                  <UploadProgress :upload-pct="uploadPct" :estimated-time="estimatedTimeRemaining" :upload-speed="uploadSpeed" :cancelling="cancelling" @cancel="cancelUpload" />
                 </template>
               </DropZone>
 
