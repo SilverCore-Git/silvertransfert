@@ -5,6 +5,7 @@ import App from './App.vue'
 import router from './router';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import { initConfig } from './utils/config';
+import { purgeTempFiles } from './lib/transfer';
 
 // Version réellement chargée par le navigateur (utile avec un cache)
 console.info(`SilverTransfert front v${__APP_VERSION__} (${__APP_COMMIT__})`);
@@ -21,5 +22,6 @@ router.afterEach((to) => {
 
 // Initialize configuration
 initConfig();
+void purgeTempFiles();
 
 app.mount('#app')

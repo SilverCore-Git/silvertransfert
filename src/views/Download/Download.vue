@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { formatSize } from '../../utils/file';
 import download_json from '../../config/download.json';
 import { isLinkKey, type Meta } from '../../lib/e2ee';
 import {
   type RemoteTransfer, fetchTransfer, openTransfer, saveTransfer,
-  canStreamToDisk, MEMORY_DOWNLOAD_LIMIT,
+  downloadNeedsMemory, MEMORY_DOWNLOAD_LIMIT,
 } from '../../lib/transfer';
 
 const route = useRoute();
@@ -29,7 +29,10 @@ const passwordInput = ref<HTMLInputElement | null>(null);
 const progress = ref(0);           // 0..1
 const finished = ref(false);
 
-const memoryWarning = computed(() => !!meta.value && !canStreamToDisk() && meta.value.size > MEMORY_DOWNLOAD_LIMIT);
+const memoryWarning = ref(false);
+watch(meta, async m => {
+  memoryWarning.value = !!m && m.size > MEMORY_DOWNLOAD_LIMIT && await downloadNeedsMemory(m.size);
+});
 const expiresOn = computed(() => remote.value
   ? new Date(remote.value.expiresAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
   : '');
