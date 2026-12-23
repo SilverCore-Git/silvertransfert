@@ -173,25 +173,93 @@ type Writable = { write(data: Uint8Array<ArrayBuffer>): Promise<void>; close(): 
 type SaveFilePicker = (opts: { suggestedName?: string }) => Promise<{ createWritable(): Promise<Writable> }>;
 const savePicker = () => (window as unknown as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
 
-// Sans File System Access (Firefox, Safari), le fichier est reconstitué en
-// mémoire avant l'enregistrement : au-delà, le navigateur peut échouer.
-export const canStreamToDisk = () => typeof savePicker() === 'function';
+// Sans File System Access (Firefox, Safari, mobiles), le fichier déchiffré est
+// écrit au fur et à mesure dans le stockage privé du navigateur (OPFS, sur
+// disque), puis enregistré. À défaut (navigation privée, quota trop petit,
+// Safari < 26), il est reconstitué en mémoire : au-delà de cette limite, le
+// navigateur peut échouer.
 export const MEMORY_DOWNLOAD_LIMIT = 2 * 1024 * 1024 * 1024;
+const TEMP_PREFIX = 'st-dl-';
+
+// null si le stockage privé est indisponible ou trop petit pour `size` octets.
+async function tempDir(size = 0): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    if (!('createWritable' in FileSystemFileHandle.prototype) || !navigator.locks) return null;
+    const dir = await navigator.storage.getDirectory();
+    const { quota = 0, usage = 0 } = await navigator.storage.estimate();
+    return quota - usage > size * 1.05 ? dir : null;
+  } catch {
+    return null;
+  }
+}
+
+export const downloadNeedsMemory = async (size: number) => !savePicker() && !(await tempDir(size));
+
+// Efface les fichiers temporaires (en clair) laissés par un onglet fermé. Un
+// fichier encore utilisé est protégé par le verrou de son onglet.
+export async function purgeTempFiles(): Promise<void> {
+  const dir = await tempDir();
+  if (!dir) return;
+  try {
+    const names: string[] = [];
+    // keys() manque aux types DOM du projet
+    for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) if (name.startsWith(TEMP_PREFIX)) names.push(name);
+    for (const name of names) {
+      await navigator.locks.request(name, { ifAvailable: true }, async lock => { if (lock) await dir.removeEntry(name); });
+    }
+  } catch { /* nouvel essai à la prochaine visite */ }
+}
+
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function openTempSink(dir: FileSystemDirectoryHandle, meta: Meta): Promise<Writable> {
+  const name = TEMP_PREFIX + crypto.randomUUID();
+  let unlock = () => {};
+  await new Promise<void>((locked, reject) => {
+    navigator.locks.request(name, () => { locked(); return new Promise<void>(r => { unlock = r; }); }).catch(reject);
+  });
+  const remove = () => dir.removeEntry(name).catch(() => {}).finally(() => unlock());
+  try {
+    const handle = await dir.getFileHandle(name, { create: true });
+    const out = await handle.createWritable();
+    return {
+      write: data => out.write(data),
+      async abort() { await out.abort().catch(() => {}); await remove(); },
+      async close() {
+        await out.close();
+        const file = await handle.getFile();
+        saveBlob(file.slice(0, file.size, meta.type), meta.name);
+        // Rien n'indique la fin de la copie vers le dossier de l'utilisateur :
+        // on lui laisse au moins 1 min, puis le temps d'un disque à 20 Mo/s.
+        setTimeout(remove, Math.max(60_000, file.size / 20_000));
+      },
+    };
+  } catch (err) {
+    await remove();
+    throw err;
+  }
+}
 
 async function openSink(meta: Meta): Promise<Writable> {
   const picker = savePicker();
   if (picker) return (await picker({ suggestedName: meta.name })).createWritable();
 
+  const dir = await tempDir(meta.size);
+  if (dir) {
+    try {
+      return await openTempSink(dir, meta);
+    } catch { /* stockage privé refusé : on passe par la mémoire */ }
+  }
+
   const parts: Uint8Array<ArrayBuffer>[] = [];
   return {
     async write(data) { parts.push(data); },
     async abort() { parts.length = 0; },
-    async close() {
-      const url = URL.createObjectURL(new Blob(parts, { type: meta.type }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: meta.name });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    },
+    async close() { saveBlob(new Blob(parts, { type: meta.type }), meta.name); },
   };
 }
 
