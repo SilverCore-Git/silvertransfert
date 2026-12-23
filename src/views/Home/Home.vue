@@ -55,6 +55,7 @@ watch(isUploading, uploading => {
   else window.removeEventListener('beforeunload', confirmLeave);
 });
 onBeforeUnmount(() => window.removeEventListener('beforeunload', confirmLeave));
+onBeforeUnmount(() => releasePreviews(files.value));
 const termsAccepted = ref(false);
 // Bouton Envoyer cliqué sans les CGU cochées : erreur affichée et focus sur la case
 const termsError = ref(false);
@@ -113,25 +114,22 @@ function addFiles(list: ArrayLike<File>) {
       file: f,
       name,
       size: f.size,
-      type: f.type
+      type: f.type,
+      // URL blob : le navigateur lit l'image sur le disque, sans copie du
+      // fichier en mémoire. Un dossier s'affiche sans aperçu.
+      preview: f.type.startsWith('image/') && !name.includes('/') ? URL.createObjectURL(f) : undefined
     };
 
     files.value.push(item);
-
-    if (f.type.startsWith('image/')) {
-      const r = new FileReader();
-      r.onload = e => {
-        const index = files.value.findIndex(x => x.id === item.id);
-        if (index !== -1) {
-          files!.value[index]!.preview = e.target?.result as string;
-        }
-      };
-      r.readAsDataURL(f);
-    }
   }
 }
 
+function releasePreviews(items: FileItem[]) {
+  for (const { preview } of items) if (preview) URL.revokeObjectURL(preview);
+}
+
 function removeFile(ids: string[]) {
+  releasePreviews(files.value.filter(f => ids.includes(f.id)));
   const change = () => { files.value = files.value.filter(f => !ids.includes(f.id)); };
   // Removing the last file also leaves the centred mode: one single animation for both
   if (files.value.length === ids.length) exitFocus(change);
@@ -375,6 +373,7 @@ function reset() {
   fileInputRef.value?.click();
   watchPickerClose();
   animateLayout(() => {
+    releasePreviews(files.value);
     files.value = [];
     done.value = false;
     uploadPct.value = 0;
