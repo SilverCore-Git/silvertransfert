@@ -83,3 +83,34 @@ test("withRetry stops waiting as soon as the upload is cancelled", async () => {
   await expect(withRetry(fn, ctrl.signal, [10_000])).rejects.toBeInstanceOf(CanceledError);
   expect(Date.now() - start).toBeLessThan(1000);
 });
+
+test("Firefox sends one chunk at a time, other browsers several", async () => {
+  const { uploadTransfer } = await import("../src/lib/transfer");
+  const { default: axios } = await import("axios");
+  const original = { post: axios.post, put: axios.put, ua: navigator.userAgent };
+  const setUA = (value: string) => Object.defineProperty(navigator, "userAgent", { value, configurable: true });
+
+  const maxInflight = async (ua: string) => {
+    let current = 0, max = 0, sent = 0;
+    axios.post = (async () => ({ data: { id: "a".repeat(22), uploadToken: "t" } })) as any;
+    axios.put = (async () => {
+      sent++;
+      max = Math.max(max, ++current);
+      await new Promise(r => setTimeout(r, 100));
+      current--;
+    }) as any;
+    setUA(ua);
+    await uploadTransfer([new File([new Uint8Array(3 * 8 * 1024 * 1024 + 1)], "a.bin")]);
+    expect(sent).toBe(4);
+    return max;
+  };
+
+  try {
+    expect(await maxInflight("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:163.0) Gecko/20100101 Firefox/163.0")).toBe(1);
+    expect(await maxInflight("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36")).toBeGreaterThan(1);
+  } finally {
+    axios.post = original.post;
+    axios.put = original.put;
+    setUA(original.ua);
+  }
+});

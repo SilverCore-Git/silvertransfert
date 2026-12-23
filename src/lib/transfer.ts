@@ -13,6 +13,12 @@ const BASE = `${API_URL}/v2/transfers`;
 // soit le débit) : le débit croît avec le nombre de chunks en vol. HTTP/2
 // multiplexe ; en HTTP/1.1 le navigateur met simplement l'excédent en file.
 const PARALLEL_UPLOADS = 12;
+// Firefox coupe une partie des PUT simultanés en HTTP/2 via Cloudflare
+// (NS_ERROR_UNEXPECTED, affiché « CORS Failed »). Mesuré avec Firefox 163 :
+// 7 échecs sur 40 à 3 envois en vol, 0 sur 40 à 1. Firefox iOS (« FxiOS »)
+// utilise WebKit et n'est pas concerné.
+const parallelUploads = (userAgent = navigator.userAgent) =>
+  userAgent.includes('Firefox/') ? 1 : PARALLEL_UPLOADS;
 // Attente avant chaque nouvelle tentative (5 essais en tout). Les coupures de
 // streams arrivent en rafale (~5 s observées en prod) : il faut tenir plus
 // longtemps qu'elles, sinon un seul chunk fait annuler tout le transfert.
@@ -85,6 +91,7 @@ export async function uploadTransfer(files: File[], { password, onProgress, sign
   const total = plainSize(files);
   const stream = isZip ? downloadZip(entries).body! : files[0]!.stream();
 
+  const maxInflight = parallelUploads();
   const inflight = new Set<Promise<void>>();
   try {
     let index = 0;
@@ -117,7 +124,7 @@ export async function uploadTransfer(files: File[], { password, onProgress, sign
         .catch(err => { failure ??= err; })
         .finally(() => { partial.delete(n); inflight.delete(job); report(); });
       inflight.add(job);
-      if (inflight.size >= PARALLEL_UPLOADS) await Promise.race(inflight);
+      if (inflight.size >= maxInflight) await Promise.race(inflight);
     }
     await Promise.all(inflight);
     if (failure) throw failure;
