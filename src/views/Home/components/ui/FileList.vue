@@ -47,7 +47,7 @@ const emit = defineEmits(['remove', 'add', 'add-folder']);
     <TransitionGroup name="list">
       <div v-for="f in rows" :key="f.key" class="frow">
         <div class="fthumb">
-          <img v-if="f.preview" :src="f.preview" alt="" />
+          <img v-if="f.preview" :src="f.preview" alt="" loading="lazy" decoding="async" />
           <i v-else aria-hidden="true" :class="'bi ' + (f.count ? 'bi-folder-fill' : getFileIcon(f.type))"></i>
         </div>
         <span class="fname" :title="f.name">{{ f.name }}<span v-if="f.count" class="fcount"> · {{ f.count }} fichier{{ f.count > 1 ? 's' : '' }}</span></span>

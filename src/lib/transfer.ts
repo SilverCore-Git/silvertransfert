@@ -104,16 +104,19 @@ export async function uploadTransfer(files: File[], { password, onProgress, sign
       signal?.throwIfAborted();
       if (failure) throw failure;
       const n = index++;
-      size += chunk.length;
+      // Les callbacks ci-dessous ne gardent que la taille : capturer `chunk`
+      // retiendrait 8 Mio en clair par envoi en vol, en plus du chiffré.
+      const plainBytes = chunk.length;
+      size += plainBytes;
       const body = await encryptChunk(key, id, n, last, chunk);
       const job: Promise<void> = withRetry(() => axios.put(`${BASE}/${id}/chunks/${n}`, body, {
         headers: { ...headers, 'Content-Type': 'application/octet-stream' },
         signal,
         // Repart de 0 à chaque nouvelle tentative ; plafonné à la taille en
         // clair (le chunk chiffré a 16 octets de plus).
-        onUploadProgress: e => { partial.set(n, Math.min(e.loaded, chunk.length)); report(); },
+        onUploadProgress: e => { partial.set(n, Math.min(e.loaded, plainBytes)); report(); },
       }), signal)
-        .then(() => { sent += chunk.length; })
+        .then(() => { sent += plainBytes; })
         .catch(err => { failure ??= err; })
         .finally(() => { partial.delete(n); inflight.delete(job); report(); });
       inflight.add(job);
