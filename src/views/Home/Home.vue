@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
 import { formatSize, filesFromEntry } from '../../utils/file';
+import { speedMeter } from '../../utils/speed';
 import { uploadTransfer, entryName } from '../../lib/transfer';
 import home_json from "../../config/home.json";
 
@@ -39,7 +40,7 @@ const protect = ref(false);
 const userPassword = ref('');
 const showPassword = ref(false);
 const MIN_USER_PASSWORD = 6;
-const uploadStartTime = ref(0);
+const uploadRemaining = ref(0);    // octets
 const uploadSpeed = ref(0);
 // Annulation de l'envoi en cours (bouton "Annuler")
 let uploadAbort: AbortController | null = null;
@@ -83,10 +84,7 @@ const passwordTooShort = computed(() => protect.value && userPassword.value.leng
 
 const estimatedTimeRemaining = computed(() => {
   if (uploadPct.value <= 0 || uploadSpeed.value <= 0) return null;
-  const remainingPct = 100 - uploadPct.value;
-  const remainingSize = (totalSize.value * remainingPct) / 100;
-  const secondsRemaining = remainingSize / uploadSpeed.value;
-  return formatTime(secondsRemaining);
+  return formatTime(uploadRemaining.value / uploadSpeed.value);
 });
 
 function formatTime(seconds: number): string {
@@ -315,8 +313,15 @@ async function transfer() {
     uploadError.value = '';
   });
   uploadPct.value = 0;
-  uploadStartTime.value = Date.now();
   uploadSpeed.value = 0;
+  // Mesuré chaque seconde, même sans progression : un envoi bloqué se voit
+  const measure = speedMeter();
+  let sentBytes = 0, totalBytes = 0;
+  measure(Date.now(), 0);
+  const speedTimer = setInterval(() => {
+    uploadSpeed.value = measure(Date.now(), sentBytes);
+    uploadRemaining.value = totalBytes - sentBytes;
+  }, 1000);
 
   uploadAbort = new AbortController();
   const { signal } = uploadAbort;
@@ -327,8 +332,8 @@ async function transfer() {
       password: protect.value ? userPassword.value : undefined,
       signal,
       onProgress: (sent, total) => {
-        const elapsed = (Date.now() - uploadStartTime.value) / 1000;
-        if (elapsed > 0) uploadSpeed.value = sent / elapsed;
+        sentBytes = sent;
+        totalBytes = total;
         uploadPct.value = total ? Math.round((sent * 100) / total) : 100;
       }
     });
@@ -345,6 +350,7 @@ async function transfer() {
       isUploading.value = false;
     });
   } finally {
+    clearInterval(speedTimer);
     uploadAbort = null;
     cancelling.value = false;
   }
