@@ -7,6 +7,9 @@ WORKDIR /app
 # à la compilation : une variable d'environnement au runtime serait ignorée).
 ARG VITE_API_URL=http://localhost:8080
 ENV VITE_API_URL=$VITE_API_URL
+# Clé publique du captcha Cap, ex. https://cap.exemple.fr/<clé>/ (vide = désactivé)
+ARG VITE_CAP_ENDPOINT=
+ENV VITE_CAP_ENDPOINT=$VITE_CAP_ENDPOINT
 # Commit de l'image (fourni par le CI) : console du site et logs du conteneur
 ARG GIT_SHA=dev
 ENV GIT_SHA=$GIT_SHA
@@ -22,6 +25,7 @@ RUN bun run build
 # argument. URL vide ou invalide (variable CI absente) = build en échec, pas une
 # image qui bloquerait silencieusement l'API.
 RUN origin=$(bun -e 'console.log(new URL(process.env.VITE_API_URL).origin)') && sed -i "s|__API_ORIGIN__|$origin|g" nginx.conf
+RUN cap=$(bun -e 'const u = process.env.VITE_CAP_ENDPOINT; console.log(u ? new URL(u).origin : "")') && sed -i "s|__CAP_ORIGIN__|$cap|g" nginx.conf
 # Version en tête des logs : nginx lance /docker-entrypoint.d/*.sh au démarrage
 RUN printf '#!/bin/sh\necho "SilverTransfert front v%s (%.7s)"\n' "$(bun -e 'console.log(require("./package.json").version)')" "$GIT_SHA" > 00-version.sh
 

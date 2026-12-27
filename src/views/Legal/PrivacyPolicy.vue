@@ -12,7 +12,7 @@
           <div class="legal-content">
             <div class="last-updated">
               <i aria-hidden="true" class="bi bi-calendar-check"></i>
-              Dernière mise à jour&nbsp;: octobre 2026
+              Dernière mise à jour&nbsp;: décembre 2026
             </div>
             
             <h1>Politique de confidentialité</h1>
@@ -82,11 +82,12 @@
               <ul class="info-list">
                 <li><strong>Adresses IP</strong> : Pour assurer la sécurité, prévenir les abus et garantir la stabilité du service.</li>
                 <li><strong>Logs d'accès</strong> : Horodatage et journaux techniques des connexions et transferts, uniquement pour la maintenance technique et la détection d'incidents.</li>
+                <li><strong>Vérification anti-robot</strong> : Avant un envoi, une vérification (logiciel libre Cap) s'assure que vous n'êtes pas un robot. Elle est hébergée sur nos propres serveurs et ne transmet rien à un tiers. Elle contrôle les caractéristiques techniques du navigateur et enregistre son User-Agent, sa langue, une adresse IP tronquée et la localisation approximative qui en découle. Une fois réussie, un laissez-passer au contenu aléatoire est gardé 7 jours dans votre navigateur (stockage local) pour ne pas vous la redemander. Il n'est relié ni à votre adresse IP ni à vos transferts. Aucune vérification n'a lieu au téléchargement.</li>
               </ul>
               
               <p class="highlight">
                 <i aria-hidden="true" class="bi bi-cookie"></i>
-                <strong>Nous n'utilisons aucun cookie, aucun tracker, aucun User-Agent, ni aucune technologie de profiling.</strong>
+                <strong>Nous n'utilisons aucun cookie, aucun tracker, ni aucune technologie de profiling. Aucun User-Agent n'est enregistré, sauf par la vérification anti-robot ci-dessus.</strong>
               </p>
             </section>
 
@@ -156,6 +157,16 @@
                       <td>Durée limitée, sans durée fixe</td>
                       <td>Effacés à la rotation des journaux et lors des mises à jour du service</td>
                     </tr>
+                    <tr>
+                      <td><strong>Vérification anti-robot</strong> (IP tronquée, localisation approximative, User-Agent, langue)</td>
+                      <td>90 jours</td>
+                      <td>Effacement automatique</td>
+                    </tr>
+                    <tr>
+                      <td><strong>Laissez-passer anti-robot</strong> (dans votre navigateur)</td>
+                      <td>7 jours</td>
+                      <td>Remplacé ou effacé à l'envoi suivant, ou en vidant les données du site</td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -179,7 +190,7 @@
                 <span aria-hidden="true">❌</span> <strong>Nous ne faisons PAS :</strong>
               </p>
               <ul class="cross-list">
-                <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Collecte de User-Agent ou profiling utilisateur</li>
+                <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Profiling utilisateur</li>
                 <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Analyse ou inspection du contenu des fichiers</li>
                 <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Partage avec des tiers (sauf obligation légale)</li>
                 <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Utilisation à des fins marketing ou publicitaires</li>
@@ -269,7 +280,7 @@
               <ul class="cross-list">
                 <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Pas de cookies analytiques (Google Analytics, Matomo, etc.)</li>
                 <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Pas de cookies publicitaires</li>
-                <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Pas de suivi de l'User-Agent</li>
+                <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Pas de suivi par le User-Agent (enregistré seulement par la vérification anti-robot, section 3)</li>
                 <li><i aria-hidden="true" class="bi bi-x-circle-fill"></i> Pas de balises tierces (Facebook Pixel, etc.)</li>
               </ul>
             </section>

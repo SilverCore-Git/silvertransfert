@@ -27,6 +27,7 @@
       "cguLink": "conditions générales d'utilisation",
       "privacyLink": "politique de confidentialité"
     },
+    "captchaRequired": "Cochez la vérification anti-robot et attendez la fin pour envoyer.",
     "sendButton": {
       "label": "Envoyer",
       "disabled": "Vous devez accepter les conditions pour envoyer"

@@ -3,12 +3,14 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
 import { formatSize, filesFromEntry } from '../../utils/file';
 import { speedMeter } from '../../utils/speed';
 import { uploadTransfer, entryName } from '../../lib/transfer';
+import { CAP_ENDPOINT, captchaErrorMessage, loadPass } from '../../lib/captcha';
 import home_json from "../../config/home.json";
 
 // Components
 import DropZone from './components/ui/DropZone.vue';
 import FileList from './components/ui/FileList.vue';
 import UploadProgress from './components/ui/UploadProgress.vue';
+import CaptchaCheck from './components/ui/CaptchaCheck.vue';
 import TransferResult from './components/ui/TransferResult.vue';
 import FaqSection from './components/ui/FaqSection.vue';
 import { scrollToCurrentHash } from '../../router';
@@ -61,6 +63,13 @@ const termsAccepted = ref(false);
 // Bouton Envoyer cliqué sans les CGU cochées : erreur affichée et focus sur la case
 const termsError = ref(false);
 watch(termsAccepted, accepted => { if (accepted) termsError.value = false; });
+// Captcha affiché seulement sans laissez-passer valide (gardé 7 jours)
+const needsCaptcha = () => Boolean(CAP_ENDPOINT) && !loadPass();
+const captchaNeeded = ref(needsCaptcha());
+const captchaToken = ref('');
+const captchaError = ref(false);
+const captchaRef = ref<InstanceType<typeof CaptchaCheck> | null>(null);
+watch(captchaToken, token => { if (token) captchaError.value = false; });
 // "Mode envoi": the tool panel glides to the centre while the hero copy fades out
 const focusMode = ref(false);
 const panelRef = ref<HTMLElement | null>(null);
@@ -306,6 +315,13 @@ async function transfer() {
     document.getElementById('acceptTerms')?.focus();
     return;
   }
+  captchaNeeded.value = needsCaptcha();   // le laissez-passer a pu expirer, page ouverte
+  if (captchaNeeded.value && !captchaToken.value) {
+    captchaError.value = true;
+    await nextTick();
+    captchaRef.value?.focus();
+    return;
+  }
 
   // Panel shrinks to the progress ring in the same smooth animation
   animateLayout(() => {
@@ -330,6 +346,7 @@ async function transfer() {
     // Chiffrement dans le navigateur : la clé ne quitte jamais cette page.
     const path = await uploadTransfer(files.value.map(f => f.file), {
       password: protect.value ? userPassword.value : undefined,
+      captcha: captchaToken.value,
       signal,
       onProgress: (sent, total) => {
         sentBytes = sent;
@@ -345,12 +362,15 @@ async function transfer() {
   } catch (error) {
     // Annulé : retour à la sélection, fichiers conservés pour un nouvel envoi
     if (!signal.aborted) console.error('Upload failed:', error);
+    const captchaMessage = captchaErrorMessage(error);
     animateLayout(() => {
-      uploadError.value = signal.aborted ? '' : "L'envoi a échoué. Vérifiez votre connexion puis réessayez.";
+      uploadError.value = signal.aborted ? '' : captchaMessage ?? "L'envoi a échoué. Vérifiez votre connexion puis réessayez.";
       isUploading.value = false;
     });
   } finally {
     clearInterval(speedTimer);
+    captchaToken.value = '';   // usage unique
+    captchaNeeded.value = needsCaptcha();
     uploadAbort = null;
     cancelling.value = false;
   }
@@ -500,6 +520,9 @@ function reset() {
                       <router-link to="/politique-de-confidentialite" class="legal-link">{{ home_json.hero.termsAcceptance?.privacyLink || 'politique de confidentialité' }}</router-link>
                     </span>
                   </label>
+
+                  <CaptchaCheck v-if="captchaNeeded" ref="captchaRef" v-model="captchaToken" />
+                  <p v-if="captchaNeeded && captchaError" role="alert" class="form-error">{{ home_json.hero.captchaRequired }}</p>
 
                   <p v-if="exceedsLimit" role="alert" class="form-error">
                     Taille totale trop importante ({{ formatSize(totalSize) }}). Maximum autorisé&nbsp;: 10&nbsp;Go par envoi.

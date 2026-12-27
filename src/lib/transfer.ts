@@ -5,6 +5,7 @@ import {
   type Meta, deriveKey, encryptChunk, decryptChunk, encryptMeta, decryptMeta,
   rechunk, newLinkKey, randomBytes, toB64url, fromB64url,
 } from './e2ee';
+import { loadPass, savePass } from './captcha';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 const BASE = `${API_URL}/v2/transfers`;
@@ -60,6 +61,8 @@ export function plainSize(files: File[]): number {
 
 export interface UploadOptions {
   password?: string;
+  // Jeton Cap, si aucun laissez-passer valide n'est gardé
+  captcha?: string;
   onProgress?: (sent: number, total: number) => void;
   // Annulation par l'utilisateur : les envois en cours sont coupés et le
   // transfert est supprimé côté serveur.
@@ -68,14 +71,16 @@ export interface UploadOptions {
 
 // Chiffre et envoie les fichiers (zippés s'il y en a plusieurs). Renvoie le
 // chemin du lien de téléchargement, clé incluse dans le fragment.
-export async function uploadTransfer(files: File[], { password, onProgress, signal }: UploadOptions = {}): Promise<string> {
+export async function uploadTransfer(files: File[], { password, captcha, onProgress, signal }: UploadOptions = {}): Promise<string> {
   const linkKey = newLinkKey();
   const salt = password ? randomBytes(16) : undefined;
   const key = await deriveKey(linkKey, password, salt);
 
   // L'id est tiré par le serveur (un id choisi par le client permettait de
   // reprendre l'id d'un transfert expiré).
-  const { data } = await axios.post<{ id: string, uploadToken: string }>(BASE, { salt: salt && toB64url(salt) }, { signal });
+  const { data } = await axios.post<{ id: string, uploadToken: string, pass?: string }>(BASE,
+    { salt: salt && toB64url(salt), pass: loadPass(), captcha: captcha || undefined }, { signal });
+  if (data.pass) savePass(data.pass);
   const { id } = data;
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) throw new Error('Identifiant de transfert invalide');
   const headers = { Authorization: `Bearer ${data.uploadToken}` };
