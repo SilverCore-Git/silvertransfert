@@ -49,4 +49,5 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             VITE_API_URL=${{ vars.PUBLIC_API_URL }}
+            VITE_CAP_ENDPOINT=${{ vars.CAP_ENDPOINT }}
             GIT_SHA=${{ github.sha }}

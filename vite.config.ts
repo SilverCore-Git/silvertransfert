@@ -12,9 +12,11 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify((process.env.GIT_SHA || 'dev').slice(0, 7)),
   },
   plugins: [
-    vue(),
+    vue({ template: { compilerOptions: { isCustomElement: tag => tag === 'cap-widget' } } }),
     tailwindcss()
   ],
+  // Remplacé par nginx à chaque réponse (nginx.conf) : le widget Cap en a besoin
+  html: { cspNonce: '__CSP_NONCE__' },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src')
